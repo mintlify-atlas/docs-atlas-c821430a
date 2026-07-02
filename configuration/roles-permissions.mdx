@@ -1,7 +1,7 @@
 ---
-title: "Roles and Permissions — Access Control in PatoLab"
+title: "Roles and Permissions — PatoLab Access Control Guide"
 sidebarTitle: "Roles & Permissions"
-description: "Configure role-based access control in PatoLab. Roles group permissions that gate every feature in the platform, from viewing specimens to managing invoices."
+description: "Configure role-based access control in PatoLab. Roles group permissions that gate every platform feature, from viewing specimens to managing invoices."
 ---
 
 PatoLab uses a flat **role-based access control (RBAC)** system: every user belongs to exactly one role, and each role carries a set of permissions that gate individual UI routes and controller actions. Permissions follow a consistent `resource.action` naming convention (e.g., `specimens.view`, `invoices.manage`) and are enforced server-side via Laravel's `Gate::authorize()` calls — bypassing the UI does not bypass the guard.

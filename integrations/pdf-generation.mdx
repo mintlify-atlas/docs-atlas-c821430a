@@ -114,7 +114,7 @@ public function generateAndStoreReport(Specimen $specimen): string
 
 The **inner rendering method**, also called directly by `generateTempPdf()` during editor preview. It:
 
-1. Loads all required relations (`customerRelation`, `type`, `examination`, `referrerRelation`, `report`, `users.role`)
+1. Loads all required relations (`customerRelation`, `type`, `examination`, `category`, `referrerRelation`, `report`, `users.role`)
 2. Reads each pathologist's signature file from the `public` storage disk and converts it to a Base64 data URI embedded in `$user->signature_base64`
 3. Converts all `<img>` `src` attributes in every HTML report section to inline Base64 data URIs using `convertImagesToBase64()`, so Chromium never needs to make network requests during rendering
 4. Calls `ReportPaginator::paginate()` to compute the page layout

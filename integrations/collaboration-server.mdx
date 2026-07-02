@@ -153,7 +153,7 @@ Fired after a 1-second debounce following any edit. The server sends both the fu
 
 ## How the Server Works
 
-The server is structured as a single `server.js` file (`editor-collaboration-server/server.js`) that wires together three layers:
+The server is structured as a single `index.js` file (`editor-collaboration-server/index.js`) that wires together three layers:
 
 **1. Hocuspocus Engine**
 A `Hocuspocus` instance is initialized with a custom webhook extension object (`customWebhookExtension`) that implements `onConnect`, `onLoadDocument`, and `onChange` hooks. These hooks call the Laravel `/api/collaboration` endpoint as described above.
@@ -168,7 +168,7 @@ An Express app handles auxiliary HTTP routes that the React frontend calls direc
 **3. WebSocket Bridge (crossws)**
 The HTTP server's `upgrade` event is intercepted by `crossws`, which routes WebSocket handshakes to Hocuspocus. This allows Hocuspocus and Express to share the same TCP port (1234) — standard HTTP requests go to Express while WebSocket upgrade requests go to Hocuspocus.
 
-```javascript editor-collaboration-server/server.js
+```javascript editor-collaboration-server/index.js
 const PORT = process.env.PORT || 1234;
 server.listen(PORT, '0.0.0.0', () => {
     console.log(`🚀 Express + Hocuspocus v4 backend listening on http://127.0.0.1:${PORT}`);

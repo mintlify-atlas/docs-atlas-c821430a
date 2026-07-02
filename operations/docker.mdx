@@ -1,7 +1,7 @@
 ---
-title: "Running PatoLab with Docker"
+title: "Containerising PatoLab: Docker Build and Deployment"
 sidebarTitle: "Docker"
-description: "Build and run the PatoLab platform in a Docker container, including required environment variables, storage volume mounts, and Chromium configuration for PDF generation."
+description: "Build the PatoLab Docker image, configure required env vars, mount the storage volume, and set up Chromium for PDF invoice generation."
 ---
 
 PatoLab ships with a production-ready `dockerfile` that packages the Laravel application, Nginx, PHP-FPM, and Chromium into a single self-contained image. The container runs Nginx and PHP-FPM concurrently under Supervisor, exposes the application on port **8080**, and includes the Node.js toolchain and Chromium binary needed for PDF invoice generation via Spatie Browsershot. Frontend assets are compiled during the image build so the final container has no runtime dependency on Node or npm.
@@ -22,11 +22,12 @@ The following system packages are installed at build time:
 - **supervisor** — process manager that keeps Nginx and PHP-FPM alive
 - **chromium** — headless browser for Browsershot PDF generation
 - **nodejs / npm** — required to compile React/TypeScript frontend assets during the build
+- **git**, **unzip**, **curl**, **zip** — general-purpose utilities used during dependency installation
 - PHP extension dependencies: `libzip-dev`, `libpng-dev`, `libjpeg62-turbo-dev`, `libfreetype6-dev`, `libonig-dev`
 
 ### PHP extensions installed
 
-```
+```text
 pdo  pdo_mysql  mbstring  bcmath  gd  zip  opcache
 ```
 
@@ -40,7 +41,8 @@ pdo  pdo_mysql  mbstring  bcmath  gd  zip  opcache
 | npm install | `npm ci` with a dependency-cache layer |
 | Application copy | Full source is copied into `/app` |
 | Storage setup | `storage/` and `bootstrap/cache/` directories are created and chowned to `www-data` |
-| Asset build | `php artisan wayfinder:generate --with-form` then `npm run build` compile the React bundle |
+| Autoload dump | `composer dump-autoload --no-dev --optimize` re-generates the classmap after the full source copy |
+| Asset build | `php artisan storage:link`, `php artisan wayfinder:generate --with-form`, then `npm run build` compile the React bundle |
 | Nginx config | Inline `RUN echo` writes the virtual-host config to `/etc/nginx/sites-available/default` |
 | Supervisor config | Inline `RUN echo` writes the `php-fpm` + `nginx` process definitions |
 
@@ -166,7 +168,30 @@ You have two options:
   npm start     # production
   ```
 
-  In a `docker-compose.yml` you would define it as a second service and set:
+  Below is a **sample** `docker-compose.yml` snippet showing how you might define both services (there is no `docker-compose.yml` committed to the repository — create this file yourself and adjust values to match your environment):
+
+  ```yaml
+  # Sample docker-compose.yml — create this file yourself
+  services:
+    app:
+      image: patolab-platform:latest
+      ports:
+        - "8080:8080"
+      environment:
+        VITE_COLLABORATION_SERVER_URL: "http://collaboration:1234"
+      volumes:
+        - patolab_storage:/app/storage
+
+    collaboration:
+      image: patolab-collaboration:latest
+      ports:
+        - "1234:1234"
+
+  volumes:
+    patolab_storage:
+  ```
+
+  Set the env var on the main app container so the frontend knows where to connect:
 
   ```bash
   -e VITE_COLLABORATION_SERVER_URL="http://collaboration:1234"

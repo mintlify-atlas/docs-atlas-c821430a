@@ -169,9 +169,9 @@ Deploying PatoLab to production requires a few critical steps beyond a standard 
 
     ### Docker Compose example
 
-    For a more complete setup with a MySQL service and a persistent volume for storage:
+    PatoLab does not ship a `docker-compose.yml` file. The sample below is a **starting point you create yourself** in the project root, giving you a complete setup with a MySQL service and a persistent volume for storage:
 
-    ```yaml title="docker-compose.yml"
+    ```yaml title="docker-compose.yml (create this file yourself)"
     services:
       app:
         build: .

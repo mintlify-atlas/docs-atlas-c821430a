@@ -1,7 +1,7 @@
 ---
-title: "Invoicing, Credits, and Payments in PatoLab"
+title: "Invoice Management, Credits, and Payments in PatoLab"
 sidebarTitle: "Invoicing"
-description: "Generate fiscal invoices with CAI range tracking, apply discounts and taxes, manage credits, and record multi-method payments including cash, card, and bank transfer."
+description: "Auto-generate CAI fiscal invoices, apply ISV taxes and age discounts, track credit balances, and record cash, card, transfer, and cheque payments."
 ---
 
 PatoLab's invoicing module is fully integrated into the specimen registration flow — every time a new specimen is created, a fiscal invoice is automatically generated, assigned a sequential number from the active CAI range, rendered to PDF using Browsershot, and stored in the system. Staff can view, filter, edit, and export invoices from the dedicated invoices list page. The module also supports deferred payment via credits and recurring charges via rentals.
@@ -64,6 +64,8 @@ The `Invoice` model's `$fillable` array covers the complete lifecycle of a billi
 | `transfer_value` | decimal(2) | Transfer amount |
 | `transfer_authorization_code` | string | Bank transfer reference number |
 | `credit_payment_id` | integer (FK) | Linked `Credit` record when `payment_type = credit` |
+| `proof_of_payment` | string | Storage path to the uploaded payment voucher file |
+| `invoice_file` | string | Storage path to the generated invoice PDF |
 
 ### Group Invoicing
 
@@ -82,7 +84,7 @@ PatoLab supports five payment types on invoice creation:
     Record the `cash_value` received. No proof of payment file is required for cash transactions.
   </Card>
   <Card title="Credit Card" icon="credit-card">
-    Store `card_last_4`, `card_value_charged`, `card_expiration`, and `card_authorization_code`. A proof-of-payment file (voucher) is required.
+    Store `card_last_4`, `card_value_charged`, and `card_authorization_code`. A proof-of-payment file (voucher) is required.
   </Card>
   <Card title="Bank Transfer" icon="building-columns">
     Link to the source `transfer_bank_id` and store `transfer_value` and `transfer_authorization_code`. A proof-of-payment file is required.

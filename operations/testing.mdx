@@ -90,7 +90,7 @@ Notable overrides:
   </Step>
 
   <Step title="Run via the Composer shortcut">
-    The `composer test` script clears config cache, runs PHP Pint (lint check), and then executes the Pest suite:
+    The `composer test` script runs three steps in sequence: clears the config cache, performs a Pint dry-run style check (`composer lint:check`), and then executes the full test suite via `php artisan test`:
 
     ```bash
     composer test
@@ -98,7 +98,7 @@ Notable overrides:
   </Step>
 
   <Step title="Run the full CI check locally">
-    Mirrors exactly what the CI pipeline runs: ESLint check, Prettier check, TypeScript type check, and the full Pest suite:
+    Mirrors what the CI pipeline runs end-to-end: ESLint check, Prettier check, TypeScript type check, and then `composer test` (which itself runs Pint lint check + the full Pest suite via `php artisan test`):
 
     ```bash
     composer ci:check
@@ -180,9 +180,11 @@ This runs `tsc --noEmit` to catch type errors across the entire React/TypeScript
 
 The CI pipeline runs on **PHP 8.3, 8.4, and 8.5** to ensure forward compatibility. For each PHP version it:
 
-1. Installs Composer dependencies
-2. Installs Node dependencies (`npm i`)
-3. Executes `./vendor/bin/pest`
+1. Installs Node dependencies (`npm i`)
+2. Installs Composer dependencies
+3. Copies `.env.example` to `.env` and generates an application key
+4. Builds frontend assets (`npm run build`)
+5. Executes `./vendor/bin/pest` directly
 
 <Note>
   **`.npmrc` sets `ignore-scripts=true`.**

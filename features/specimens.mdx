@@ -1,7 +1,7 @@
 ---
-title: "Specimen Tracking and Kanban Workflow in PatoLab"
+title: "Specimen Kanban Workflow and Status Tracking in PatoLab"
 sidebarTitle: "Specimens"
-description: "Track specimens through a 7-stage diagnostic workflow, manage priorities, assign pathologists, and perform bulk actions on the Kanban board."
+description: "Track specimens through 7 diagnostic stages, manage priorities, assign pathologists, and perform bulk actions on the PatoLab Kanban board."
 ---
 
 The Specimen module is the operational core of PatoLab. Every diagnostic case begins here: when a specimen is received, it is registered alongside its patient, specimen type, examination, referrer, and billing information, and it immediately enters a prioritised Kanban board where laboratory staff can track it through every phase of the diagnostic process. All subsequent workflows — report editing, invoicing, commissions, and patient notifications — are anchored to a specimen record.
@@ -52,7 +52,7 @@ Specimens are created via the Kanban board's creation modal. The request is subm
 POST /specimens
 ```
 
-Required and optional fields:
+**Specimen fields** (stored in the `specimen` table):
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -63,14 +63,19 @@ Required and optional fields:
 | `referrer` | integer (FK) | ✅ | References `referrers.id` |
 | `priority_id` | integer (FK) | ✅ | References `priorities.id` |
 | `status` | string | ✅ | Initial status (typically `received`) |
-| `quantity` | integer | ✅ | Invoice line quantity (min: 1) |
-| `amount` | numeric | ✅ | Gross invoice amount |
-| `discount` | numeric | ✅ | Discount amount |
-| `payment_type` | string | ✅ | `cash`, `credit card`, `bank transfer`, `check`, or `credit` |
 | `anatomic_site` | string | ❌ | Location of the tissue biopsy |
 | `diagnosis` | string | ❌ | Preliminary clinical diagnosis |
 | `clinical_notes` | string | ❌ | Free-text clinical context |
 | `medical_order_file` | file | ❌ | PDF or image (max 30 MB PDF / 10 MB image) |
+
+**Invoice billing fields** (passed in the same request but stored in the `invoices` table):
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `quantity` | integer | ✅ | Invoice line quantity (min: 1) |
+| `amount` | numeric | ✅ | Gross invoice amount |
+| `discount` | numeric | ✅ | Discount amount |
+| `payment_type` | string | ✅ | `cash`, `credit card`, `bank transfer`, `check`, or `credit` |
 | `age_discount_type` | string | ❌ | `third` or `fourth` age discount |
 | `age_discount_amount` | numeric | ❌ | Age-based discount amount |
 | `custom_amount` | numeric | ❌ | Override charge separate from the base price |

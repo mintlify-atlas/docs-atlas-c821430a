@@ -1,7 +1,7 @@
 ---
-title: "Work Orders and Lab Task Assignment in PatoLab"
+title: "Work Orders and Lab Task Assignment in PatoLab Platform"
 sidebarTitle: "Work Orders"
-description: "Create work order types, assign lab tasks to staff, and track completion through the admin and personal work order views."
+description: "Create work order types, assign ancillary lab tasks to staff, and track completion through admin and personal work order queue views."
 ---
 
 The Work Orders system in PatoLab provides a lightweight task management layer on top of the specimen workflow. While specimen statuses track the diagnostic progress of a case, work orders track the **ancillary lab tasks** that must be completed alongside that diagnostic work — such as staining, slide preparation, immunohistochemistry, or equipment maintenance. Each work order is linked to a specimen and assigned to one or more staff members with a defined priority, due date, and completion status.
@@ -17,11 +17,13 @@ Work order types define the catalogue of lab tasks that can be assigned. They co
 ### Work Order Type Routes
 
 ```bash
-GET    /work-orders            # List all work order types (paginated)
-POST   /work-orders            # Create a new work order type
-PUT    /work-orders/{id}       # Update a work order type
-DELETE /work-orders/{id}       # Soft-delete a work order type
+GET    /work-orders                              # List all work order types (paginated)
+POST   /work-orders                              # Create a new work order type
+PUT    /work-orders/{work_order_type}            # Update a work order type
+DELETE /work-orders/{work_order_type}            # Soft-delete a work order type
 ```
+
+The resource route is declared with the `work_order_type` parameter alias (i.e. `Route::resource('work-orders', WorkOrderTypeController::class)->parameters(['work-orders' => 'work_order_type'])`), so the path segment placeholder is `{work_order_type}`.
 
 These routes map to the `WorkOrderTypeController` and require `work_orders.view`, `work_orders.create`, `work_orders.edit`, and `work_orders.delete` permissions respectively.
 
