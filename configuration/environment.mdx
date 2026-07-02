@@ -1,0 +1,326 @@
+---
+title: "Environment Variables Reference for PatoLab"
+sidebarTitle: "Environment"
+description: "Complete reference for all PatoLab .env variables — database, queue, mail, WhatsApp, Browsershot, and the collaboration server URL."
+---
+
+PatoLab reads all runtime configuration from a `.env` file located in the root of your project. A fully commented template is shipped as `.env.example` — copy it to `.env` before running the application for the first time and fill in the values that differ from the defaults. Variables marked **required** have no sensible default and must be set explicitly; leaving them blank will cause the application to fail to boot or behave incorrectly.
+
+```bash
+cp .env.example .env
+php artisan key:generate
+```
+
+---
+
+## Application
+
+<ParamField query="APP_NAME" type="string" default="Laravel">
+  The human-readable name of your PatoLab installation. Displayed in the browser
+  title, email subjects, and anywhere `config('app.name')` is referenced.
+</ParamField>
+
+<ParamField query="APP_ENV" type="string" default="local">
+  Deployment environment. Accepted values: `local`, `staging`, `production`.
+  Laravel uses this value to decide which service providers and exception-handling
+  behaviours to activate.
+</ParamField>
+
+<ParamField query="APP_KEY" type="string" required>
+  A 32-character base64 encryption key used to sign cookies, encrypt sessions, and
+  protect queue payloads. Always generate a fresh key for every installation.
+
+  ```bash
+  php artisan key:generate
+  ```
+</ParamField>
+
+<ParamField query="APP_DEBUG" type="boolean" default="true">
+  When `true`, full stack traces and variable dumps are rendered in the browser on
+  unhandled exceptions. Must be set to `false` in any public-facing environment.
+</ParamField>
+
+<Warning>
+  Running with `APP_DEBUG=true` in production exposes internal stack traces,
+  file paths, environment variable values, and SQL queries to anyone who triggers
+  an error. Always set `APP_DEBUG=false` before deploying to a public server.
+</Warning>
+
+<ParamField query="APP_URL" type="string" default="http://localhost">
+  The canonical URL of your PatoLab instance, **including the protocol**
+  (`https://`). Used when generating links in emails, PDF headers, and
+  the Inertia SSR response.
+
+  ```env
+  APP_URL=https://lab.myhospital.hn
+  ```
+</ParamField>
+
+<ParamField query="APP_LOCALE" type="string" default="en">
+  Default locale for translations and date/number formatting.
+  Set to `es` for Spanish-speaking deployments.
+</ParamField>
+
+<ParamField query="APP_FALLBACK_LOCALE" type="string" default="en">
+  Fallback locale used when a translation key is missing in `APP_LOCALE`.
+</ParamField>
+
+---
+
+## Database
+
+PatoLab supports SQLite, MySQL, and PostgreSQL out of the box. The default
+configuration targets SQLite, which requires zero setup and works perfectly for
+development and small deployments.
+
+<Tip>
+  SQLite is the default (`DB_CONNECTION=sqlite`) and is stored at
+  `database/database.sqlite`. There is no daemon to start, no credentials to
+  configure, and it is fast enough for most single-lab deployments. Switch to
+  MySQL or PostgreSQL only when you need replication, row-level security, or
+  plan to run a multi-server setup.
+</Tip>
+
+<ParamField query="DB_CONNECTION" type="string" default="sqlite">
+  Database driver. Accepted values: `sqlite`, `mysql`, `pgsql`.
+</ParamField>
+
+<ParamField query="DB_HOST" type="string" default="127.0.0.1">
+  Hostname or IP of the database server. Not used for SQLite.
+</ParamField>
+
+<ParamField query="DB_PORT" type="integer" default="3306">
+  TCP port of the database server. Common defaults: `3306` (MySQL), `5432`
+  (PostgreSQL). Not used for SQLite.
+</ParamField>
+
+<ParamField query="DB_DATABASE" type="string">
+  Database name (MySQL/PostgreSQL) or absolute path to the `.sqlite` file.
+  When left blank with `DB_CONNECTION=sqlite`, Laravel resolves to
+  `database/database.sqlite` automatically.
+</ParamField>
+
+<ParamField query="DB_USERNAME" type="string">
+  Database user. Not used for SQLite.
+</ParamField>
+
+<ParamField query="DB_PASSWORD" type="string">
+  Database password. Not used for SQLite.
+</ParamField>
+
+---
+
+## Queue & Session
+
+<ParamField query="QUEUE_CONNECTION" type="string" default="database">
+  The queue driver. PatoLab relies on the queue for PDF generation and
+  notification dispatch. The default `database` driver stores jobs in the
+  `jobs` table — no Redis or Beanstalkd required.
+
+  Start a worker with:
+  ```bash
+  php artisan queue:listen
+  ```
+</ParamField>
+
+<ParamField query="SESSION_DRIVER" type="string" default="database">
+  Where to persist sessions. The default `database` driver is recommended for
+  production. Avoid the `file` driver on load-balanced setups.
+</ParamField>
+
+<ParamField query="SESSION_LIFETIME" type="integer" default="120">
+  Number of **minutes** before an idle session expires. Increase this value
+  for labs where pathologists tend to keep long-running browser sessions.
+</ParamField>
+
+<ParamField query="SESSION_ENCRYPT" type="boolean" default="false">
+  When `true`, session data is encrypted at rest using `APP_KEY`.
+  Recommended for HIPAA-adjacent deployments.
+</ParamField>
+
+---
+
+## Mail
+
+<ParamField query="MAIL_MAILER" type="string" default="log">
+  Transport driver. `log` writes emails to the Laravel log (useful for
+  development). Switch to `smtp`, `ses`, or `mailgun` in production.
+</ParamField>
+
+<ParamField query="MAIL_HOST" type="string" default="127.0.0.1">
+  SMTP server hostname.
+</ParamField>
+
+<ParamField query="MAIL_PORT" type="integer" default="2525">
+  SMTP port. Common values: `587` (STARTTLS), `465` (SSL), `25` (plain).
+</ParamField>
+
+<ParamField query="MAIL_USERNAME" type="string">
+  SMTP username credential.
+</ParamField>
+
+<ParamField query="MAIL_PASSWORD" type="string">
+  SMTP password credential.
+</ParamField>
+
+<ParamField query="MAIL_FROM_ADDRESS" type="string" default="hello@example.com">
+  The `From:` address for all outbound mail. Set to a real mailbox monitored
+  by your lab team.
+</ParamField>
+
+<ParamField query="MAIL_FROM_NAME" type="string" default="${APP_NAME}">
+  The `From:` display name. Defaults to the value of `APP_NAME`.
+</ParamField>
+
+---
+
+## WhatsApp
+
+PatoLab can deliver specimen notifications and report delivery confirmations
+via the **WhatsApp Business Cloud API**. All five variables below must be
+configured together; leaving any blank disables WhatsApp messaging silently.
+
+<ParamField query="WHATSAPP_TOKEN" type="string">
+  Permanent or temporary access token issued by the Meta developer portal.
+</ParamField>
+
+<ParamField query="WHATSAPP_PHONE_NUMBER_ID" type="string">
+  The numeric Phone Number ID from your WhatsApp Business Account dashboard.
+  This is **not** the actual phone number — it is the internal identifier Meta
+  assigns to the registered number.
+</ParamField>
+
+<ParamField query="WHATSAPP_BUSINEESS_ACCOUNT_ID" type="string">
+  Your WhatsApp Business Account (WABA) ID. Note: the variable name contains a
+  typo in the upstream source (`BUSINEESS`) — reproduce it exactly as shown.
+</ParamField>
+
+<ParamField query="WHATSAPP_VERSION" type="string" default="v23.0">
+  Meta Graph API version to use for outbound requests. Update this when Meta
+  deprecates an older version.
+</ParamField>
+
+<ParamField query="WHATSAPP_VERIFY_TOKEN" type="string">
+  A secret string you define, used during the webhook verification handshake
+  when registering your callback URL in the Meta developer portal.
+</ParamField>
+
+---
+
+## PDF / Browsershot
+
+PatoLab generates specimen reports as PDF files using
+[Spatie Browsershot](https://github.com/spatie/browsershot), which launches a
+headless Chromium process. All four paths must be valid executables on the
+server.
+
+<ParamField query="BROWSERSHOT_INCLUDE_PATH" type="string" default="$PATH:/usr/local/bin:/usr/bin">
+  Shell `PATH` extension injected before invoking Node/Chromium. Ensures
+  system binaries are discoverable in restricted environments such as
+  `www-data` or container runtimes.
+
+  ```env
+  BROWSERSHOT_INCLUDE_PATH='$PATH:/usr/local/bin:/usr/bin'
+  ```
+</ParamField>
+
+<ParamField query="BROWSERSHOT_NODE_BINARY" type="string" default="/usr/local/bin/node">
+  Absolute path to the `node` executable. Verify with `which node`.
+</ParamField>
+
+<ParamField query="BROWSERSHOT_NPM_BINARY" type="string" default="/usr/local/bin/npm">
+  Absolute path to the `npm` executable. Required by Browsershot for resolving
+  the Puppeteer package location.
+</ParamField>
+
+<ParamField query="BROWSERSHOT_CHROME_PATH" type="string" default="/usr/bin/google-chrome-stable">
+  Absolute path to the Chromium or Google Chrome executable.
+  On Debian/Ubuntu you can install it with:
+
+  ```bash
+  apt-get install -y google-chrome-stable
+  ```
+
+  On systems where the binary lives elsewhere (e.g., `/usr/bin/chromium-browser`),
+  update this variable accordingly.
+</ParamField>
+
+---
+
+## Collaboration Server
+
+PatoLab includes a real-time collaborative report editor powered by
+[Hocuspocus v4](https://tiptap.dev/hocuspocus) (WebSocket) + Yjs + TipTap.
+The collaboration server runs as a **separate Node.js process** in
+`editor-collaboration-server/`.
+
+```bash
+# Start the collaboration server (from the editor-collaboration-server/ directory)
+npm install
+npm run dev
+```
+
+<ParamField query="VITE_COLLABORATION_SERVER_URL" type="string" default="http://127.0.0.1:1234">
+  WebSocket URL the React frontend connects to for real-time document
+  collaboration. This variable is prefixed with `VITE_` so it is embedded
+  into the frontend bundle at build time — changing it after a build requires
+  a rebuild.
+
+  ```env
+  # Production example
+  VITE_COLLABORATION_SERVER_URL=wss://collab.myhospital.hn
+  ```
+</ParamField>
+
+---
+
+## Logging
+
+<ParamField query="LOG_CHANNEL" type="string" default="stack">
+  Logging channel configuration. The `stack` channel aggregates multiple
+  drivers defined in `config/logging.php`.
+</ParamField>
+
+<ParamField query="LOG_LEVEL" type="string" default="debug">
+  Minimum log severity to record. Accepted values follow PSR-3:
+  `debug`, `info`, `notice`, `warning`, `error`, `critical`, `alert`, `emergency`.
+  Set to `warning` or `error` in production to reduce log volume.
+</ParamField>
+
+---
+
+## Quick-start checklist
+
+After copying `.env.example` to `.env`, work through this checklist before
+your first `php artisan migrate`:
+
+```env
+APP_NAME="PatoLab"
+APP_ENV=production
+APP_KEY=           # fill with: php artisan key:generate
+APP_DEBUG=false
+APP_URL=https://your-domain.hn
+APP_LOCALE=es
+
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=patolab
+DB_USERNAME=patolab_user
+DB_PASSWORD=strong_password_here
+
+QUEUE_CONNECTION=database
+SESSION_DRIVER=database
+
+WHATSAPP_TOKEN=
+WHATSAPP_PHONE_NUMBER_ID=
+WHATSAPP_BUSINEESS_ACCOUNT_ID=
+WHATSAPP_VERSION=v23.0
+WHATSAPP_VERIFY_TOKEN=
+
+BROWSERSHOT_NODE_BINARY=/usr/local/bin/node
+BROWSERSHOT_NPM_BINARY=/usr/local/bin/npm
+BROWSERSHOT_CHROME_PATH=/usr/bin/google-chrome-stable
+
+VITE_COLLABORATION_SERVER_URL=wss://collab.your-domain.hn
+```

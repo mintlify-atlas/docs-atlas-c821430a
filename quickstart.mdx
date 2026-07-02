@@ -1,47 +1,151 @@
 ---
-title: "Quickstart"
-description: "Begin with a guide on the fastest path to a successful outcome"
+title: "Get Started with PatoLab in a Local Development Environment"
+sidebarTitle: "Quickstart"
+description: "Install PatoLab locally, seed the database with reference data, and start the development servers in under 10 minutes."
 ---
 
-Describe how someone begins using your product. What is the first thing they need to do? Are there any prerequisites?
-
-A quickstart should take someone from zero to using your product. They'll get a quick win and a sense of what they can accomplish.
+PatoLab ships with a single-command dev launcher that orchestrates all the processes you need — the Laravel HTTP server, the database queue worker, the log watcher, and the Vite HMR server — so you can go from a fresh clone to a fully working local environment in a matter of minutes. This guide walks through every step, from installing dependencies to logging in with a seeded administrator account.
 
 ## Prerequisites
 
-Before you begin, you must have:
+Before you begin, make sure the following are available on your system:
 
-- Requirement one (for example, Node.js 18+, a free account, an API key)
-- Requirement two (for example, a compatible device, a compatible browser, a compatible operating system)
+- **PHP 8.3 or higher** with the `gd`, `pdo_mysql`, `mbstring`, `bcmath`, `zip`, and `opcache` extensions
+- **Composer** (dependency manager for PHP)
+- **Node.js & npm** (Node 20+ recommended)
+- **A database** — MySQL, PostgreSQL, or SQLite (SQLite requires no additional setup)
+- **Chromium or Google Chrome** — required for PDF generation via Spatie Browsershot
 
-## Get started
+<Tip>
+  SQLite is the **default database** in `.env.example` (`DB_CONNECTION=sqlite`). Laravel will automatically create the `database/database.sqlite` file when you run migrations, so you can skip all database server setup for local development and get running immediately.
+</Tip>
+
+## Setup Steps
 
 <Steps>
-  <Step title="Install">
-    Describe how to install your product or sign up.
+  <Step title="Clone the repository">
+    Clone the project to your local machine and navigate into the directory:
 
     ```bash
-    npm install your-package
+    git clone <repository_url> && cd patolab
     ```
   </Step>
-  <Step title="Configure">
-    Describe any setup or configuration needed before first use.
+
+  <Step title="Install Composer dependencies">
+    Install all PHP packages defined in `composer.json`:
 
     ```bash
-    your-cli init
+    composer install
     ```
   </Step>
-  <Step title="Run it">
-    Show the first thing a user does to see it working.
+
+  <Step title="Install npm packages">
+    Install all frontend dependencies defined in `package.json`:
 
     ```bash
-    your-cli start
+    npm install
     ```
+
+    > **Note:** The project's `.npmrc` sets `ignore-scripts=true`, so npm lifecycle scripts will not run automatically. This is intentional and expected.
+  </Step>
+
+  <Step title="Configure your environment">
+    Copy the example environment file and open it in your editor:
+
+    ```bash
+    cp .env.example .env
+    ```
+
+    For a **SQLite** setup (default, no server needed), no changes are required — the relevant block already reads:
+
+    ```env title=".env"
+    DB_CONNECTION=sqlite
+    # DB_HOST=127.0.0.1
+    # DB_PORT=3306
+    # DB_DATABASE=laravel
+    # DB_USERNAME=root
+    # DB_PASSWORD=
+    ```
+
+    For a **MySQL or PostgreSQL** setup, uncomment and fill in the database keys:
+
+    ```env title=".env"
+    DB_CONNECTION=mysql
+    DB_HOST=127.0.0.1
+    DB_PORT=3306
+    DB_DATABASE=patolab
+    DB_USERNAME=your_db_user
+    DB_PASSWORD=your_db_password
+    APP_URL=http://localhost:8000
+    ```
+  </Step>
+
+  <Step title="Generate the application key">
+    Generate a unique encryption key for your local installation:
+
+    ```bash
+    php artisan key:generate
+    ```
+  </Step>
+
+  <Step title="Link storage">
+    Create a symbolic link from `public/storage` to `storage/app/public` so uploaded files are web-accessible:
+
+    ```bash
+    php artisan storage:link
+    ```
+  </Step>
+
+  <Step title="Generate Wayfinder JS routes">
+    PatoLab uses [Laravel Wayfinder](https://github.com/laravel/wayfinder) to generate type-safe TypeScript route and form helpers from your Laravel routes. Run this once after setup (and again after any route changes):
+
+    ```bash
+    php artisan wayfinder:generate --with-form
+    ```
+
+    This writes the generated files to `resources/js/actions/`, `resources/js/routes/`, and `resources/js/wayfinder/`. These directories are git-ignored and must be regenerated in each environment.
+  </Step>
+
+  <Step title="Run migrations and seed the database">
+    Create all database tables and populate them with roles, priorities, specimen types, referrers, and test users:
+
+    ```bash
+    php artisan migrate:fresh --seed
+    ```
+  </Step>
+
+  <Step title="Start the development servers">
+    Launch all development processes concurrently with a single command:
+
+    ```bash
+    composer dev
+    ```
+
+    This runs the following four processes in parallel via `concurrently`:
+
+    | Process | Command | Purpose |
+    |---|---|---|
+    | **server** | `php artisan serve` | Laravel HTTP server on `http://localhost:8000` |
+    | **queue** | `php artisan queue:listen --tries=1 --timeout=0` | Processes queued jobs (invoice generation, notifications) |
+    | **logs** | `php artisan pail --timeout=0` | Streams application logs to the terminal |
+    | **vite** | `npm run dev` | Vite HMR server for React/TypeScript hot-reloading |
+
+    Open [http://localhost:8000](http://localhost:8000) in your browser once all processes have started.
   </Step>
 </Steps>
 
-<Tip>
-  Give people a way to get help. This could be a link to a support page, a chat with a customer support agent, or a forum for your product.
+## Seeded Test Credentials
 
-  Example: Need help? Reach out to us at [support@yourcompany.com](mailto:support@yourcompany.com).
-</Tip>
+After running `php artisan migrate:fresh --seed`, the following accounts are available:
+
+| Name | Email | Password | Notes |
+|---|---|---|---|
+| Ricardo Valladares | `ricardo.valladares.triminio@gmail.com` | `12345678` | Primary administrator |
+| Ana Urbina | `ana.urbina@patolab.org` | `12345678` | Administrator |
+| Pedro Castro | `pedro.castro@patolab.org` | `12345678` | Administrator |
+
+All accounts have full administrator access and can be used to explore every area of the application.
+
+<Note>
+  Remember to re-run `php artisan wayfinder:generate --with-form` any time you add, rename, or remove a Laravel route. The generated TypeScript helpers in `resources/js/routes/` and `resources/js/actions/` are derived entirely from your route definitions and will become stale otherwise, causing TypeScript type errors on the frontend.
+</Note>

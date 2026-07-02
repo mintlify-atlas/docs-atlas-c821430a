@@ -1,0 +1,235 @@
+---
+title: "Sequences and CAI Fiscal Ranges Configuration"
+sidebarTitle: "Sequences & CAI"
+description: "Configure specimen sequence numbering and Honduras CAI fiscal invoice ranges so every specimen and invoice gets a unique, compliant identifier."
+---
+
+Every specimen that enters PatoLab must receive a unique, human-readable
+identifier — the `sequence_code` — that appears on printed reports, patient
+receipts, and the public specimen-lookup URL (`/specimen/{sequence_code}`).
+Sequence records define the rules for generating those identifiers: which
+location and specimen type they apply to, what prefix to use, how many
+zero-padded digits the counter should have, and the current counter value.
+
+Separately, labs operating in Honduras must comply with the **Servicio de
+Administración de Rentas (SAR)** fiscal invoice requirements. Every invoice
+must reference a valid **CAI** (Código de Autorización de Impresión) range
+issued by SAR. PatoLab stores and manages these ranges in the `CaiRange` model,
+automatically tracking usage and flagging ranges that are about to expire or
+become exhausted.
+
+---
+
+## Sequences
+
+### How sequence codes are generated
+
+When a specimen is created, PatoLab looks up the active `Sequence` record
+matching the specimen's `location_id` and `specimen_type`. It then constructs
+the `sequence_code` by combining:
+
+```
+{prefix}{separator}{month:2}{separator}{year:4}{separator}{counter:fill digits}
+```
+
+Example with `prefix=BIO`, `separator=-`, `fill=4`, `month=7`, `year=2025`,
+`current_sequence=42`:
+
+```
+BIO-07-2025-0042
+```
+
+After a specimen is created the counter is incremented automatically. The
+`prefix` must be **unique** across all active sequences to prevent collisions.
+
+### Sequence model fields
+
+The `Sequence` model (`app/Models/Sequence.php`) exposes the following
+fillable fields:
+
+| Field | Type | Description |
+|---|---|---|
+| `location_id` | integer | Foreign key to `locations`. Each branch can have its own sequences. |
+| `specimen_type` | integer | Foreign key to `specimen_type` table. Sequences are scoped per specimen type. |
+| `prefix` | string (max 10) | Short uppercase code that prefixes every identifier (e.g. `BIO`, `CIT`, `HIS`). Must be unique among active sequences. |
+| `separator` | string (max 5) | Character placed between the prefix, date parts, and counter (e.g. `-`). |
+| `fill` | integer (1–10) | Total digit width of the numeric counter, left-padded with zeros (e.g. `fill=4` → `0042`). |
+| `month` | integer (1–12) | Month component embedded in the code. Update this at the start of each month or use a scheduled task. |
+| `year` | integer | Four-digit year component embedded in the code. |
+| `current_sequence` | integer (≥ 1) | The next counter value that will be used. Incremented after each specimen creation. |
+| `active` | boolean | Soft-delete flag. Destroying a sequence sets `active=false` rather than deleting the row. |
+
+### Managing sequences via UI
+
+Navigate to **`/sequences`** to create, edit, or deactivate sequence records.
+The page lists all active sequences and supports search by prefix, location, or
+specimen type.
+
+Required permissions:
+
+| Action | Permission slug |
+|---|---|
+| View list | `sequences.view` |
+| Create | `sequences.create` |
+| Edit | `sequences.edit` |
+| Delete (soft) | `sequences.delete` |
+
+<Note>
+  Deleting a sequence in the UI sets `active=false` rather than removing the
+  database row. This preserves historical data for specimens that were already
+  numbered against it. The deleted sequence no longer appears in the active
+  list and will not be used for new specimens.
+</Note>
+
+### Seed default sequences
+
+The `SequenceSeeder` auto-generates one sequence per specimen type for the
+first registered location, deriving the prefix from the first three letters of
+the specimen type name:
+
+```bash
+php artisan db:seed --class=SequenceSeeder
+```
+
+<Warning>
+  `SequenceSeeder` calls `Sequence::truncate()` before seeding, which deletes
+  all existing sequences. Only run it on a fresh installation or a test database.
+</Warning>
+
+---
+
+## CAI Fiscal Ranges
+
+### What is a CAI?
+
+The **Código de Autorización de Impresión** is a government-issued authorization
+code that Honduras SAR assigns to a block of consecutive invoice numbers for a
+specific taxpayer establishment and document type. Every printed invoice must
+carry:
+
+1. The CAI code
+2. The invoice number within the authorized range
+3. The range validity deadline (`deadline`)
+
+PatoLab stores all this information in a `CaiRange` record and automatically
+tracks `last_used_number` as invoices are issued. When the range is exhausted
+or the deadline passes, the status transitions automatically to `exhausted` or
+`expired` respectively (checked on every visit to `/cai-ranges`).
+
+### CaiRange model fields
+
+The `CaiRange` model (`app/Models/CaiRange.php`) stores the following fillable
+fields:
+
+| Field | Type | Description |
+|---|---|---|
+| `location_id` | integer | Branch location this CAI was issued for. |
+| `cai` | string (max 100) | The CAI authorization code as printed on the official resolution (e.g. `3B82F6-8B5CF6-F59E0B-…`). |
+| `full_prefix` | string (max 20) | Invoice number prefix format as authorized by SAR (e.g. `000-001-01-`). |
+| `emission` | string (max 3) | Emission point code (3 digits, e.g. `000`). |
+| `establishment` | string (max 3) | Establishment code (3 digits, e.g. `001`). |
+| `document_type` | string (max 2) | Document type code (2 digits, e.g. `01` for invoice). |
+| `start_number` | integer | First invoice number in the authorized range. |
+| `end_number` | integer | Last invoice number in the authorized range. Must be greater than `start_number`. |
+| `last_used_number` | integer | Tracks the most recently issued invoice number. Incremented automatically when invoices are created. |
+| `deadline` | date | SAR-assigned expiry date for the authorization. Invoices cannot be issued under this range after this date. |
+| `status` | enum | `active`, `exhausted`, `expired`. Updated automatically when `/cai-ranges` is visited. |
+| `limit_percentage_warning` | integer (0–100) | Trigger an alert when the remaining invoices fall to this percentage of the total range (e.g. `10` = alert at 10% remaining). |
+| `limit_days_warning` | integer | Trigger an alert this many days before `deadline`. |
+| `warning_notifications_amount` | integer | Total number of warning notifications to send before a range expires/exhausts. |
+| `warning_notifications_sent` | integer | Running count of warnings already dispatched. |
+
+### Status lifecycle
+
+```
+           create
+             │
+             ▼
+          [ active ]
+          /        \
+   deadline         last_used_number
+   in past          >= end_number
+       │                  │
+       ▼                  ▼
+   [ expired ]       [ exhausted ]
+```
+
+The controller re-evaluates every active range when the `/cai-ranges` index
+page loads — no cron job is required for the transition, though you may add one
+for proactive alerting.
+
+### Relationship to invoices
+
+Each `Invoice` record stores a `cai_range_id` foreign key. When generating an
+invoice, PatoLab selects the active `CaiRange` for the specimen's location,
+increments `last_used_number`, and embeds the CAI, full prefix, and invoice
+number into the printable invoice PDF.
+
+<Warning>
+  CAI ranges have a hard expiry date and a fixed invoice count. If your active
+  range reaches its `end_number` **or** its `deadline` passes before you create
+  a replacement, new invoices **cannot be issued** until an active range exists
+  for that location. Monitor the `limit_percentage_warning` and
+  `limit_days_warning` thresholds and create a new CAI range as soon as SAR
+  issues the next authorization — do not wait until the current one is exhausted.
+</Warning>
+
+### Adding a new CAI range
+
+<Steps>
+  <Step title="Obtain the CAI authorization from SAR">
+    Log in to the SAR portal (Declaraguate / Sistema de Facturación) and request
+    a new printing authorization for the relevant establishment. Download or note
+    the issued CAI code, the authorized number range, and the validity deadline.
+  </Step>
+
+  <Step title="Navigate to the CAI Ranges page">
+    In PatoLab go to **`/cai-ranges`**. You will see a table of existing ranges
+    with their current status. Click **New CAI Range** (requires the
+    `cai_ranges.create` permission).
+  </Step>
+
+  <Step title="Fill in the authorization details">
+    Complete all required fields in the creation form:
+
+    - **Location** — select the branch this authorization was issued for
+    - **CAI** — paste the full CAI code exactly as issued by SAR
+    - **Full Prefix** — e.g. `000-001-01-`
+    - **Emission** — 3-digit emission point code
+    - **Establishment** — 3-digit establishment code
+    - **Document Type** — 2-digit code (usually `01`)
+    - **Start Number / End Number** — the invoice number range
+    - **Last Used Number** — set to `start_number - 1` for a brand-new range, or to the last issued number if continuing a partially used range
+    - **Deadline** — the expiry date on the SAR resolution
+    - **Status** — set to `active`
+  </Step>
+
+  <Step title="Configure warning thresholds">
+    Set the three warning fields to control when PatoLab alerts administrators:
+
+    - **Limit Percentage Warning** — e.g. `10` to warn when only 10 % of invoices remain
+    - **Limit Days Warning** — e.g. `15` to warn 15 days before deadline
+    - **Warning Notifications Amount** — e.g. `3` to send up to three notifications
+
+    Leave `warning_notifications_sent` at `0` for a new range.
+  </Step>
+
+  <Step title="Save and verify">
+    Submit the form. The new range appears in the list with status **active**.
+    Verify that the old range is listed as `exhausted` or `expired` (PatoLab
+    updates statuses automatically on page load). New invoices for that location
+    will now use the new range.
+  </Step>
+</Steps>
+
+### Managing CAI ranges via UI
+
+| Action | Route | Permission |
+|---|---|---|
+| View list | `GET /cai-ranges` | `cai_ranges.view` |
+| Create | `POST /cai-ranges` | `cai_ranges.create` |
+| Edit | `PUT /cai-ranges/{id}` | `cai_ranges.edit` |
+| Delete | `DELETE /cai-ranges/{id}` | `cai_ranges.delete` |
+
+The list supports filtering by `status` (`active`, `exhausted`, `expired`, or
+`all`) and full-text search against the `cai` and `full_prefix` columns.

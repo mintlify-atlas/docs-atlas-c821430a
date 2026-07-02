@@ -1,0 +1,105 @@
+---
+title: "Customer and Referrer Management in PatoLab"
+sidebarTitle: "Customers"
+description: "Manage patient and institutional customer records, referrers, and geographic location data used across specimens, invoices, and WhatsApp notifications."
+---
+
+Customers in PatoLab represent the patients or institutions that submit specimens for analysis. A customer record is required before a specimen can be registered — it provides the billing identity on invoices, the phone number for WhatsApp status notifications, and the geographic data used for demographic reporting. Customers can be individual patients (`cliente`) or corporate entities (`empresa`), and both types share the same record model.
+
+## Customer Resource Routes
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `GET` | `/customers` | Paginated list with search and filters |
+| `POST` | `/customers` | Create a new customer |
+| `PUT` | `/customers/{id}` | Update an existing customer |
+| `DELETE` | `/customers/{id}` | Soft-delete (sets `active = false`) |
+| `GET` | `/customers/export` | Download all customers as a CSV spreadsheet |
+
+All routes require the `patients.view`, `patients.create`, `patients.edit`, or `patients.delete` permission respectively.
+
+## Customer Fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | ✅ | Full name of the patient or company |
+| `id_number` | string | ✅ | National identity number or RTN (must be unique) |
+| `type` | string | ✅ | `cliente` (individual patient) or `empresa` (institution) |
+| `age` | integer | ✅ (if `type=cliente`) | Patient age, used for age-based discounts |
+| `gender` | string | ✅ | Patient gender |
+| `phone` | string | ✅ | Primary phone number; used for WhatsApp notifications |
+| `state` | integer (FK) | ✅ | Department ID from `departments` table |
+| `city` | integer (FK) | ✅ | Municipality ID from `municipalities` table |
+| `secondary_phone` | string | ❌ | Alternate contact number |
+| `address` | string | ❌ | Street address |
+| `email` | email | ❌ | Email address |
+| `active` | boolean | — | Managed by the system; `false` = soft-deleted |
+
+## Searching and Filtering
+
+The customers list supports the following query parameters:
+
+| Parameter | Description |
+|---|---|
+| `search` | Matches against `name`, `phone`, or `email` |
+| `type` | Filter by `cliente` or `empresa` |
+| `gender` | Filter by gender value |
+| `state` | Filter by department name or ID |
+| `city` | Filter by municipality name or ID |
+
+Results are paginated at 10 per page, ordered by most recently created.
+
+## Referrers
+
+Referrers are the doctors or institutions that send patients to the laboratory. Each specimen must have a referrer assigned at registration. Referrers belong to a **referrer type** (e.g. "General Practitioner", "Hospital", "Clinic").
+
+<CardGroup cols={2}>
+  <Card title="Referrers" icon="user-doctor">
+    Full CRUD via `GET/POST/PUT/DELETE /referrers`. Referrer records include name, contact information, and type classification.
+  </Card>
+  <Card title="Referrer Types" icon="tag">
+    Manage referrer categories via `GET/POST/PUT/DELETE /referrer-types`. Used to group and filter referrers on the specimen creation form.
+  </Card>
+</CardGroup>
+
+## Geographic Data
+
+PatoLab ships with a seeded geographic hierarchy used to populate state and city dropdowns on the customer form.
+
+```bash
+GET /departments
+```
+
+Returns all departments (states) in the system.
+
+```bash
+GET /departments/{department}/municipalities
+```
+
+Returns the municipalities belonging to a specific department. Use this endpoint to lazily load the city dropdown after the user selects a department.
+
+## Locations
+
+Locations represent physical lab branches or collection sites. They are linked to CAI ranges and invoice sequences.
+
+```bash
+# Full CRUD
+GET    /locations
+POST   /locations
+PUT    /locations/{location}
+DELETE /locations/{location}
+```
+
+Location records are also passed to the specimen creation form so the correct active CAI range can be matched to the branch issuing the invoice.
+
+## Export
+
+```bash
+GET /customers/export
+```
+
+Streams a UTF-8 CSV file (`clientes_patolab.csv`) with all active customers matching the current filter state. Exported columns: Nombre, Identidad/RTN, Tipo, Edad, Género, Teléfono, Estado/Departamento, Ciudad, Correo.
+
+<Tip>
+The `active` flag is set to `false` when a customer is "deleted" through the UI — PatoLab never permanently removes customer records. Inactive customers no longer appear in the active list or specimen creation dropdowns, but all their historical specimens, invoices, and reports remain fully accessible through those modules' own filters. To re-activate a customer, update `active` to `true` directly via the API or database.
+</Tip>

@@ -1,0 +1,339 @@
+---
+title: "Roles and Permissions — Access Control in PatoLab"
+sidebarTitle: "Roles & Permissions"
+description: "Configure role-based access control in PatoLab. Roles group permissions that gate every feature in the platform, from viewing specimens to managing invoices."
+---
+
+PatoLab uses a flat **role-based access control (RBAC)** system: every user belongs to exactly one role, and each role carries a set of permissions that gate individual UI routes and controller actions. Permissions follow a consistent `resource.action` naming convention (e.g., `specimens.view`, `invoices.manage`) and are enforced server-side via Laravel's `Gate::authorize()` calls — bypassing the UI does not bypass the guard.
+
+---
+
+## Data model
+
+```
+Role  ──────────< role_permission >────────── Permission
+ │  (many-to-many pivot)
+ │
+ └── has many ──► User (role_id FK)
+```
+
+| Model | Key fields | Relationships |
+|---|---|---|
+| `Role` | `name`, `slug` | `belongsToMany(Permission)`, `hasMany(User)` |
+| `Permission` | `name`, `slug` | `belongsToMany(Role)` |
+| `User` | `name`, `email`, `role_id`, `active`, `user_signature` | `belongsTo(Role)` |
+
+A user's effective permissions are the union of all permissions attached to
+their role. There is no per-user permission override — change a user's role to
+change their access level.
+
+---
+
+## Built-in roles
+
+Three roles are seeded automatically by `RolesSeeder` (which calls
+`PermissionsSeeder` and `MorePermissionsSeeder` internally). Run the seeder
+to bootstrap a fresh installation:
+
+```bash
+php artisan db:seed --class=RolesSeeder
+```
+
+<Accordion title="Administrador (slug: admin)">
+  Receives **all** permissions in the system. The seeder calls
+  `$admin->permissions()->sync($allPermissions->pluck('id'))`, so any new
+  permission added by a future migration is automatically available to admins
+  after re-running the seeder.
+</Accordion>
+
+<Accordion title="Patólogo (slug: pathologist)">
+  Full access to specimens, patients, and inventory management. Read-only access
+  to the user list. Does **not** have access to roles, CAI ranges, invoices,
+  sequences, or system settings.
+
+  Included permissions:
+
+  ```
+  specimens.view       specimens.create     specimens.edit      specimens.delete
+  my_assignments.view
+  patients.view        patients.create      patients.edit
+  users.view
+  products.create      products.edit        products.delete
+  inventory.add        inventory.manage     inventory.movements.view
+  storages.create      storages.edit        storages.delete
+  specimen_types.create     specimen_types.edit     specimen_types.delete
+  specimen_type_examinations.create  .edit  .delete
+  specimen_categories.create  .edit  .delete
+  ```
+</Accordion>
+
+<Accordion title="Técnico Patólogo (slug: technician_pathologist)">
+  Scoped to work-order management only. Intended for lab technicians who
+  execute the physical processing steps assigned to them by pathologists.
+
+  Included permissions:
+
+  ```
+  my_work_orders.view
+  work_orders.view     work_orders.create   work_orders.edit    work_orders.delete
+  ```
+</Accordion>
+
+---
+
+## All permissions reference
+
+Permissions are seeded by `PermissionsSeeder` and `MorePermissionsSeeder`.
+Below is the complete list derived from those seeders.
+
+### Users & Roles
+
+| Slug | Description |
+|---|---|
+| `users.view` | View the user list |
+| `users.create` | Create new users |
+| `users.edit` | Edit existing users |
+| `users.delete` | Delete users |
+| `roles.view` | View the roles list |
+| `roles.create` | Create new roles |
+| `roles.edit` | Edit roles and their permission sets |
+| `roles.delete` | Delete roles |
+
+### Commission tracking
+
+| Slug | Description |
+|---|---|
+| `user_commission_rules.view` | View pathologist commission rules |
+| `user_commission_rules.create` | Create commission rules |
+| `user_commission_rules.edit` | Edit commission rules |
+| `user_commission_rules.delete` | Delete commission rules |
+
+### Patients
+
+| Slug | Description |
+|---|---|
+| `patients.view` | View patient records |
+| `patients.create` | Register new patients |
+| `patients.edit` | Edit patient information |
+| `patients.delete` | Delete patients |
+
+### Specimens
+
+| Slug | Description |
+|---|---|
+| `specimens.view` | View the specimen list and details |
+| `specimens.create` | Register new specimens |
+| `specimens.edit` | Edit specimen data |
+| `specimens.delete` | Delete specimens |
+| `specimens.manage` | Assign pathologists to specimens |
+| `my_assignments.view` | View one's own specimen assignments |
+
+### Reports
+
+| Slug | Description |
+|---|---|
+| `reports.view` | View reports module |
+| `reports.export` | Export report data |
+
+### Settings
+
+| Slug | Description |
+|---|---|
+| `settings.view` | View system settings |
+| `settings.manage` | Full settings administration |
+| `settings.edit` | Edit system setting values |
+
+### Inventory & Products
+
+| Slug | Description |
+|---|---|
+| `products.view` | View the product catalog |
+| `products.create` | Add products |
+| `products.edit` | Edit products |
+| `products.delete` | Delete products |
+| `inventory.view` | View inventory levels |
+| `inventory.add` | Add products to inventory |
+| `inventory.manage` | Restock (abastecer) inventory |
+| `inventory.movements.view` | View inventory movement history |
+| `storages.view` | View storage locations |
+| `storages.create` | Create storage locations |
+| `storages.edit` | Edit storage locations |
+| `storages.delete` | Delete storage locations |
+
+### Specimen administration
+
+| Slug | Description |
+|---|---|
+| `specimen_types.view` | View specimen types |
+| `specimen_types.create` | Create specimen types |
+| `specimen_types.edit` | Edit specimen types |
+| `specimen_types.delete` | Delete specimen types |
+| `specimen_type_examinations.view` | View examinations linked to specimen types |
+| `specimen_type_examinations.create` | Create examinations |
+| `specimen_type_examinations.edit` | Edit examinations |
+| `specimen_type_examinations.delete` | Delete examinations |
+| `specimen_categories.view` | View specimen categories |
+| `specimen_categories.create` | Create specimen categories |
+| `specimen_categories.edit` | Edit specimen categories |
+| `specimen_categories.delete` | Delete specimen categories |
+| `sequences.view` | View sequence numbering rules |
+| `sequences.create` | Create sequences |
+| `sequences.edit` | Edit sequences |
+| `sequences.delete` | Soft-delete sequences |
+
+### Specimen templates
+
+| Slug | Description |
+|---|---|
+| `specimen_type_templates.view` | View global report templates |
+| `specimen_type_templates.create` | Create global templates |
+| `specimen_type_templates.edit` | Edit global templates |
+| `specimen_type_templates.delete` | Delete global templates |
+| `my_specimen_type_templates.view` | View one's own report templates |
+| `my_specimen_type_templates.manage` | Create/edit own templates |
+
+### Work orders
+
+| Slug | Description |
+|---|---|
+| `work_orders.view` | View work order types |
+| `work_orders.create` | Create work order types |
+| `work_orders.edit` | Edit work order types |
+| `work_orders.delete` | Delete work order types |
+| `work_orders.admin_view` | View all work order records (admin) |
+| `my_work_orders.view` | View own assigned work orders |
+
+### Referrers
+
+| Slug | Description |
+|---|---|
+| `referrers.view` | View referrers |
+| `referrers.create` | Create referrers |
+| `referrers.edit` | Edit referrers |
+| `referrers.delete` | Delete referrers |
+| `referrer_types.view` | View referrer types |
+| `referrer_types.create` | Create referrer types |
+| `referrer_types.edit` | Edit referrer types |
+| `referrer_types.delete` | Delete referrer types |
+
+### Locations
+
+| Slug | Description |
+|---|---|
+| `locations.view` | View branch locations |
+| `locations.create` | Create locations |
+| `locations.edit` | Edit locations |
+| `locations.delete` | Delete locations |
+
+### Billing & CAI
+
+| Slug | Description |
+|---|---|
+| `cai_ranges.view` | View CAI fiscal invoice ranges |
+| `cai_ranges.create` | Create new CAI ranges |
+| `cai_ranges.edit` | Edit CAI ranges |
+| `cai_ranges.delete` | Delete CAI ranges |
+| `invoices.view` | View invoices |
+| `invoices.manage` | Administer invoices |
+| `credits.view` | View credit records |
+| `credits.manage` | Process credit payments |
+
+### Rentals
+
+| Slug | Description |
+|---|---|
+| `rentals.view` | View rental agreements |
+| `rentals.create` | Create rentals |
+| `rentals.edit` | Edit rentals |
+| `rentals.delete` | Delete rentals |
+
+---
+
+## Managing roles via UI
+
+Navigate to **`/roles`** to access the full roles CRUD interface.
+The required permission is `roles.view` (to view) and `roles.create`/`roles.edit`
+to make changes.
+
+From the roles page you can:
+
+- Create a new role with a unique `name` and `slug`
+- Attach or detach permissions using the permission matrix
+- Delete roles that are no longer needed (users assigned to a deleted role lose all permissions)
+
+<Note>
+  The `admin` role is created by the seeder with `slug: admin`. You can rename
+  it via the UI, but avoid changing its slug if any code references it
+  directly.
+</Note>
+
+---
+
+## Managing users
+
+Navigate to **`/users`** to create, edit, deactivate, or delete user accounts.
+When creating or editing a user, select their **Role** from the dropdown — this
+is a required field.
+
+Key user fields:
+
+| Field | Notes |
+|---|---|
+| `name` | Display name shown throughout the platform |
+| `email` | Login credential; must be unique |
+| `password` | Hashed with bcrypt (rounds controlled by `BCRYPT_ROUNDS`) |
+| `role_id` | Foreign key to the `roles` table |
+| `active` | Boolean flag; inactive users cannot log in |
+| `user_signature` | Image upload used when signing PDF reports (pathologists) |
+
+<Note>
+  PatoLab uses **Laravel Fortify** for authentication with full
+  **two-factor authentication (2FA)** support via the `TwoFactorAuthenticatable`
+  trait. Users can enroll their own TOTP device from the profile / security
+  settings page. The 2FA secret is stored in `two_factor_secret` (hidden from
+  API responses) and the `two_factor_confirmed_at` timestamp records when 2FA
+  was confirmed.
+</Note>
+
+---
+
+## Restoring default permissions
+
+If you add new permissions to the codebase (e.g., for a new feature module),
+run the seeders again to upsert them into the database without destroying
+existing role assignments:
+
+```bash
+php artisan db:seed --class=PermissionsSeeder
+php artisan db:seed --class=MorePermissionsSeeder
+```
+
+<Tip>
+  Both seeders use `updateOrCreate` keyed on the `slug` column, so running them
+  on an existing database is safe — existing permissions are updated in place and
+  no duplicates are created. After running, go to **`/roles`** and attach the
+  new permissions to the appropriate roles.
+</Tip>
+
+To fully reset roles and re-sync all permissions (destructive to custom role
+assignments):
+
+```bash
+php artisan db:seed --class=RolesSeeder
+```
+
+---
+
+## Commission tracking
+
+PatoLab includes a lightweight commission module for tracking pathologist
+earnings:
+
+- **`/user-commission-rules`** — Define percentage or flat-rate commission
+  rules per user (pathologist). Requires `user_commission_rules.*` permissions.
+- **`/user-commissions`** — View and reconcile generated commission records.
+  Supports update and delete operations. Requires no special create permission
+  (commissions are generated automatically when specimens are invoiced).
+
+These routes are only meaningful for users with the `pathologist` role or
+equivalent; the Técnico Patólogo role has no commission permissions by default.

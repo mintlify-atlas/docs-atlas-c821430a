@@ -1,0 +1,184 @@
+---
+title: "Specimen Tracking and Kanban Workflow in PatoLab"
+sidebarTitle: "Specimens"
+description: "Track specimens through a 7-stage diagnostic workflow, manage priorities, assign pathologists, and perform bulk actions on the Kanban board."
+---
+
+The Specimen module is the operational core of PatoLab. Every diagnostic case begins here: when a specimen is received, it is registered alongside its patient, specimen type, examination, referrer, and billing information, and it immediately enters a prioritised Kanban board where laboratory staff can track it through every phase of the diagnostic process. All subsequent workflows — report editing, invoicing, commissions, and patient notifications — are anchored to a specimen record.
+
+## Workflow Statuses
+
+Each specimen carries a `status` field that advances through seven defined stages. The platform maps each status to a distinct colour so staff can identify a specimen's phase at a glance on the Kanban board.
+
+| Status | Hex Colour | Tailwind Alias | Description |
+|---|---|---|---|
+| `received` | `#3b82f6` | blue-500 | Specimen has arrived at the lab and been registered. |
+| `macroscopic_review` | `#8b5cf6` | violet-500 | Pathologist is performing gross (macroscopic) examination. |
+| `processing` | `#f59e0b` | amber-500 | Tissue is being processed (fixation, embedding, sectioning). |
+| `microscopic_review` | `#d946ef` | fuchsia-500 | Pathologist is examining slides under the microscope. |
+| `finalized` | `#10b981` | emerald-500 | Report has been signed off and the PDF has been generated. |
+| `delivered` | `#64748b` | slate-500 | Report has been delivered to the patient. |
+| `cancelled` | `#ef4444` | red-500 | Specimen has been voided and removed from active views. |
+
+The computed `status_color` attribute is automatically appended to every `Specimen` response, so the React frontend never needs to map status to colour independently.
+
+## Kanban Board
+
+Specimens on the index page (`GET /specimens`) are organised into **priority lanes** — one swimlane per configured `Priority` record. Within each lane, cards are sorted by an explicit `board_order` integer stored in the `priorities_specimens_order` table, so drag-and-drop reordering is fully server-persisted.
+
+When a card is moved to a different lane or reordered within a lane, the frontend sends a batch update:
+
+```bash
+POST /specimens/update-order
+```
+
+```json
+{
+  "items": [
+    { "id": 42, "priority_id": 2, "order": 1 },
+    { "id": 17, "priority_id": 2, "order": 2 }
+  ]
+}
+```
+
+Moving a card to a different priority lane also updates the specimen's `priority_id` field automatically.
+
+## Key Operations
+
+<Accordion title="Creating a specimen">
+Specimens are created via the Kanban board's creation modal. The request is submitted to:
+
+```bash
+POST /specimens
+```
+
+Required and optional fields:
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `customer` | integer (FK) | ✅ | References `customers.id` |
+| `specimen_type` | integer (FK) | ✅ | References `specimen_type.id` |
+| `specimen_type_examination` | integer (FK) | ✅ | References `specimen_type_examination.id` |
+| `specimen_category` | integer (FK) | ✅ | References `specimen_category.id` |
+| `referrer` | integer (FK) | ✅ | References `referrers.id` |
+| `priority_id` | integer (FK) | ✅ | References `priorities.id` |
+| `status` | string | ✅ | Initial status (typically `received`) |
+| `quantity` | integer | ✅ | Invoice line quantity (min: 1) |
+| `amount` | numeric | ✅ | Gross invoice amount |
+| `discount` | numeric | ✅ | Discount amount |
+| `payment_type` | string | ✅ | `cash`, `credit card`, `bank transfer`, `check`, or `credit` |
+| `anatomic_site` | string | ❌ | Location of the tissue biopsy |
+| `diagnosis` | string | ❌ | Preliminary clinical diagnosis |
+| `clinical_notes` | string | ❌ | Free-text clinical context |
+| `medical_order_file` | file | ❌ | PDF or image (max 30 MB PDF / 10 MB image) |
+| `age_discount_type` | string | ❌ | `third` or `fourth` age discount |
+| `age_discount_amount` | numeric | ❌ | Age-based discount amount |
+| `custom_amount` | numeric | ❌ | Override charge separate from the base price |
+| `custom_amount_reason` | string | ❌ | Explanation for the custom amount |
+
+Creating a specimen also generates an invoice, consumes a CAI sequence number, deducts any linked `insumos` (supply products) from inventory, and sends a WhatsApp notification to the patient.
+</Accordion>
+
+<Accordion title="Assigning a pathologist">
+Each specimen may have one or more pathologists assigned to it. Access can be scoped independently to the macroscopy and microscopy phases.
+
+**Assign a pathologist:**
+
+```bash
+POST /specimens/{specimen}/assign-user
+```
+
+```json
+{
+  "user_id": 5,
+  "macroscopy_access": true,
+  "microscopy_access": false
+}
+```
+
+If the user is already assigned, the pivot record is updated in place (no duplicate).
+
+**Remove a pathologist:**
+
+```bash
+POST /specimens/{specimen}/unassign-user
+```
+
+```json
+{
+  "user_id": 5
+}
+```
+
+Pathologist access flags (`macroscopy_access`, `microscopy_access`) control which editor sections the user can write to inside the report editor.
+</Accordion>
+
+<Accordion title="Bulk actions">
+Select multiple specimens on the Kanban board to apply an action to all of them at once:
+
+```bash
+POST /specimens/bulk-action
+```
+
+```json
+{
+  "ids": [12, 15, 23],
+  "action": "change_status",
+  "value": "processing"
+}
+```
+
+Supported `action` values:
+
+| Action | `value` | Required permission |
+|---|---|---|
+| `change_status` | New status string | `specimens.edit` |
+| `change_priority` | Priority ID | `specimens.edit` |
+| `assign_pathologist` | User ID | `specimens.manage` |
+| `unassign_pathologist` | User ID | `specimens.manage` |
+| `delete` | *(not used)* | `specimens.delete` |
+
+Deleting via bulk action performs a **soft delete** by setting `active = false`; the record is not removed from the database.
+</Accordion>
+
+<Accordion title="Grouping specimens">
+Multiple specimens belonging to the same patient visit can be bundled into a **specimen group** for collective invoicing and public tracking:
+
+```bash
+POST /specimen-groups
+```
+
+A group has its own combined invoice and its own public progress page (see [Public Tracking URLs](#public-tracking-urls) below).
+</Accordion>
+
+## Public Tracking URLs
+
+PatoLab generates two unauthenticated, token-protected pages that patients can access without logging in.
+
+### Individual Specimen Progress
+
+```bash
+GET /specimen/{specimen_code}?token={access_token}
+```
+
+Displays the specimen's current status, type, and examination in a patient-friendly view. When the specimen transitions to `finalized`, a `delivery_token` is embedded in the WhatsApp notification link. Visiting the page with the correct `delivery_token` automatically advances the status to `delivered`.
+
+### Specimen Group Progress
+
+```bash
+GET /specimen-group/{id}
+```
+
+Shows the aggregate progress of all specimens in a group, useful for patients who had multiple analyses in one visit.
+
+<Note>
+The `Specimen` model has two grouping flags: `is_group` (boolean, cast) marks specimens that are part of a group billing scenario, and `group_id` (FK to `specimen_groups`) links the individual specimen to its parent group. Check both fields when building invoicing or reporting logic that must account for grouped cases.
+</Note>
+
+## Filters
+
+The Kanban index view supports four concurrent filters: **status** (multi-select), **specimen type**, **examination**, and **date range**. All four filter states are persisted in per-user browser cookies so the board reopens in the same filtered state across sessions.
+
+<Tip>
+Filter cookies are keyed per user ID (e.g. `status_filter_specimens_user_7`), so each staff member on a shared workstation retains their own preferred board view. The default date range applied on first load is the **last 14 days**.
+</Tip>

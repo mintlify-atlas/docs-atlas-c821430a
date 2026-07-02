@@ -1,0 +1,90 @@
+{
+  "projectType": "saas",
+  "projectName": "PatoLab Platform",
+  "projectDescription": "A full-stack web application for laboratory management, covering specimen diagnostics workflow, patient/customer records, invoicing, inventory, and pathologist report generation.",
+  "theme": "almond",
+  "primaryColor": "#d31b1b",
+  "lightColor": "#520b0b",
+  "darkColor": "#040404",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "deployment"
+            ]
+          },
+          {
+            "group": "Core Features",
+            "pages": [
+              "features/specimens",
+              "features/report-editor",
+              "features/invoicing",
+              "features/customers",
+              "features/work-orders"
+            ]
+          },
+          {
+            "group": "Configuration",
+            "pages": [
+              "configuration/environment",
+              "configuration/roles-permissions",
+              "configuration/sequences-cai",
+              "configuration/system-settings"
+            ]
+          },
+          {
+            "group": "Integrations",
+            "pages": [
+              "integrations/whatsapp",
+              "integrations/collaboration-server",
+              "integrations/pdf-generation"
+            ]
+          },
+          {
+            "group": "Operations",
+            "pages": [
+              "operations/database",
+              "operations/docker",
+              "operations/testing"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Kanban-style specimen tracking with priority management and multi-status workflow",
+    "Collaborative real-time report editor (TipTap + Yjs/Hocuspocus) for macroscopy, microscopy, and diagnosis fields",
+    "PDF report generation via Spatie Browsershot/Chromium with pathologist signatures",
+    "Invoicing with CAI fiscal range management, tax calculations, credits, and multiple payment methods",
+    "Role-based access control with granular permissions per feature",
+    "Customer and referrer management with geographic location tracking",
+    "Inventory management with storage locations, product catalog, and movement history",
+    "WhatsApp Business API integration for patient/customer notifications",
+    "Work order system for lab task assignment and tracking",
+    "Commission tracking system for pathologists and staff"
+  ],
+  "publicApiSurface": [
+    "GET /specimen/{specimen_code} — public specimen progress view",
+    "GET /specimen-group/{id} — public specimen group progress view",
+    "GET /api/whatsapp/webhook — WhatsApp webhook verification",
+    "POST /api/whatsapp/webhook — incoming WhatsApp message handler",
+    "POST /api/collaboration — Hocuspocus collaboration server webhook",
+    "GET /dashboard — authenticated dashboard with weekly stats",
+    "Resource routes: /customers, /users, /specimens, /invoices, /credits, /rentals, /referrers, /roles, /products, /inventories, /storages, /locations, /sequences, /cai-ranges, /specimen-types, /specimen-type-examinations, /specimen-type-templates, /work-orders",
+    "POST /specimens/update-order — Kanban drag-and-drop order update",
+    "POST /specimens/bulk-action — bulk status/priority update",
+    "POST /specimens/{specimen}/assign-user — assign pathologist to specimen",
+    "GET /specimens/{sequence_code}/report-editor — collaborative report editor",
+    "POST /specimens/{sequence_code}/report-editor/transition-state — report workflow state machine",
+    "GET /specimens/{sequence_code}/report-editor/pdf — download generated PDF report",
+    "GET /my-assignments — authenticated user's assigned specimens",
+    "GET /my-work-orders — authenticated user's work orders"
+  ]
+}
